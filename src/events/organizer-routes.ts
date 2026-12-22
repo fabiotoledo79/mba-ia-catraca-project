@@ -3,6 +3,7 @@ import { requireRole, setFlash, takeFlash } from '../auth/sessions.ts';
 import { field, type FormBody } from '../web/form.ts';
 import { formatDate, formatMoney, toLocalInput } from '../web/format.ts';
 import { html, page, sendHtml } from '../web/html.ts';
+import { cancelEvent } from './cancellation.ts';
 import { parseEventForm } from './input.ts';
 import {
   type CatracaEvent,
@@ -54,6 +55,10 @@ function detailsSection(event: CatracaEvent) {
 ${
   event.status === 'draft' &&
   html`<form method="post" action="${managePath(event.id)}/publicar"><button>Publicar evento</button></form>`
+}
+${
+  event.status === 'published' &&
+  html`<form method="post" action="${managePath(event.id)}/cancelar"><button>Cancelar evento</button> Não pode ser desfeito.</form>`
 }
 </section>`;
 }
@@ -174,5 +179,9 @@ ${eventFields(values)}
       await publishEvent(app.pool, request.params.id, request.user!.id),
       'Evento publicado.',
     ),
+  );
+
+  app.post<EventParams>('/organizador/eventos/:id/cancelar', guard, async (request, reply) =>
+    finishAction(request, reply, await cancelEvent(app.pool, request.params.id, request.user!.id), 'Evento cancelado.'),
   );
 }
