@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { field, type FormBody } from '../web/form.ts';
 import { html, page, sendHtml } from '../web/html.ts';
 import { authenticate, isValidEmail, registerParticipant, type User } from './accounts.ts';
-import { endSession, requireRole, startSession, takeFlash } from './sessions.ts';
+import { endSession, startSession } from './sessions.ts';
 
 const homeOf = (user: User) => (user.role === 'organizer' ? '/organizador/eventos' : '/');
 
@@ -69,28 +69,4 @@ export function registerAuthRoutes(app: FastifyInstance): void {
     await endSession(request, reply);
     return reply.redirect('/', 303);
   });
-
-  app.get('/', async (request, reply) =>
-    sendHtml(
-      reply,
-      page({
-        title: 'Eventos',
-        user: request.user,
-        flash: await takeFlash(request),
-        body: html`<p>Nenhum evento à venda.</p>`,
-      }),
-    ),
-  );
-
-  app.get('/organizador/eventos', { preHandler: requireRole('organizer') }, async (request, reply) =>
-    sendHtml(
-      reply,
-      page({
-        title: 'Meus eventos',
-        user: request.user,
-        flash: await takeFlash(request),
-        body: html`<p>Nenhum evento criado.</p>`,
-      }),
-    ),
-  );
 }

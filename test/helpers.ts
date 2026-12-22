@@ -87,3 +87,23 @@ export async function signUp(app: FastifyInstance, email: string): Promise<Brows
   await browser.post('/cadastro', { name: email, email, password: 'segredo' });
   return browser;
 }
+
+export const eventForm = {
+  name: 'Jazz no Porão',
+  startsAt: '2099-12-05T21:00',
+  venue: 'Porão',
+  capacity: '2',
+  price: '100,00',
+};
+
+/** Cria um evento pela interface e devolve o id. */
+export async function createEvent(
+  organizer: Browser,
+  overrides: Partial<typeof eventForm> = {},
+  publish = true,
+): Promise<string> {
+  const response = await organizer.post('/organizador/eventos/novo', { ...eventForm, ...overrides });
+  const id = response.url!.split('/').at(-1)!;
+  if (publish) await organizer.post(`/organizador/eventos/${id}/publicar`);
+  return id;
+}

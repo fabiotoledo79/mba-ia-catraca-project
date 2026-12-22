@@ -4,6 +4,8 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type pg from 'pg';
 import { registerAuthRoutes } from './auth/routes.ts';
 import { registerSessions } from './auth/sessions.ts';
+import { registerOrganizerRoutes } from './events/organizer-routes.ts';
+import { registerShowcaseRoutes } from './events/showcase-routes.ts';
 import { html, page, sendHtml } from './web/html.ts';
 
 export async function buildApp(pool: pg.Pool): Promise<FastifyInstance> {
@@ -12,6 +14,9 @@ export async function buildApp(pool: pg.Pool): Promise<FastifyInstance> {
   await app.register(cookie);
   await app.register(formbody);
   registerSessions(app);
+  app.addHook('onRequest', async (request, reply) => {
+    if (request.url.includes('%00')) return reply.callNotFound();
+  });
 
   app.setNotFoundHandler((request, reply) =>
     sendHtml(
@@ -29,5 +34,7 @@ export async function buildApp(pool: pg.Pool): Promise<FastifyInstance> {
   });
 
   registerAuthRoutes(app);
+  registerShowcaseRoutes(app);
+  registerOrganizerRoutes(app);
   return app;
 }
