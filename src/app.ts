@@ -1,0 +1,33 @@
+import cookie from '@fastify/cookie';
+import formbody from '@fastify/formbody';
+import Fastify, { type FastifyInstance } from 'fastify';
+import type pg from 'pg';
+import { registerAuthRoutes } from './auth/routes.ts';
+import { registerSessions } from './auth/sessions.ts';
+import { html, page, sendHtml } from './web/html.ts';
+
+export async function buildApp(pool: pg.Pool): Promise<FastifyInstance> {
+  const app = Fastify({ routerOptions: { maxParamLength: 500 } });
+  app.decorate('pool', pool);
+  await app.register(cookie);
+  await app.register(formbody);
+  registerSessions(app);
+
+  app.setNotFoundHandler((request, reply) =>
+    sendHtml(
+      reply.code(404),
+      page({ title: 'Página não encontrada', user: request.user, body: html`<p>O endereço não existe.</p>` }),
+    ),
+  );
+  app.setErrorHandler((error: Error & { statusCode?: number }, request, reply) => {
+    const status = error.statusCode ?? 500;
+    if (status >= 500) console.error(error);
+    return sendHtml(
+      reply.code(status),
+      page({ title: 'Algo deu errado', user: request.user, body: html`<p>Não foi possível atender o pedido.</p>` }),
+    );
+  });
+
+  registerAuthRoutes(app);
+  return app;
+}
