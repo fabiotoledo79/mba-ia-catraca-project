@@ -153,3 +153,13 @@ test('evento cancelado sai da vitrine e recusa compra (CX08)', async () => {
   assert.match((await participant.post(`/eventos/${id}/comprar`, { cardNumber: approved })).body, /não aceita compras/);
   assert.deepEqual(await statusesOf(id), []);
 });
+
+test('outro organizador, participante e visitante não cancelam pela rota (CA-F05-3)', async () => {
+  const id = await createEvent(a);
+  const path = `/organizador/eventos/${id}/cancelar`;
+  assert.equal((await (await signIn(t.app, 'b')).post(path)).statusCode, 404);
+  assert.equal((await (await signIn(t.app, 'participant')).post(path)).statusCode, 403);
+  assert.equal((await new Browser(t.app).post(path)).url, '/entrar');
+  assert.equal((await a.post('/organizador/eventos/evt_nada/cancelar')).statusCode, 404);
+  assert.equal((await eventRow(id)).status, 'published');
+});
