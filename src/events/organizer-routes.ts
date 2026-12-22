@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireRole, setFlash, takeFlash } from '../auth/sessions.ts';
+import { checkIn } from '../checkin/service.ts';
 import { field, type FormBody } from '../web/form.ts';
 import { formatDate, formatMoney, toLocalInput } from '../web/format.ts';
 import { html, page, sendHtml } from '../web/html.ts';
@@ -80,9 +81,20 @@ ${eventFields({
 </section>`;
 }
 
+function checkInSection(event: CatracaEvent) {
+  if (event.status === 'draft') return html``;
+  return html`<section>
+<h2>Check-in</h2>
+<form class="stack" method="post" action="${managePath(event.id)}/checkin">
+<label>Código do ingresso <input name="code" autocomplete="off" required></label>
+<button>Fazer check-in</button>
+</form>
+</section>`;
+}
+
 /** Página de gestão (R04): cada feature acrescenta aqui a sua seção. */
 async function renderManagePage(request: FastifyRequest, reply: FastifyReply, event: CatracaEvent) {
-  const sections = [detailsSection(event), editSection(event)];
+  const sections = [detailsSection(event), checkInSection(event), editSection(event)];
   return sendHtml(
     reply,
     page({ title: event.name, user: request.user, flash: await takeFlash(request), body: html`${sections}` }),
@@ -184,4 +196,12 @@ ${eventFields(values)}
   app.post<EventParams>('/organizador/eventos/:id/cancelar', guard, async (request, reply) =>
     finishAction(request, reply, await cancelEvent(app.pool, request.params.id, request.user!.id), 'Evento cancelado.'),
   );
+
+  app.post<EventParams>('/organizador/eventos/:id/checkin', guard, async (request, reply) => {
+    const { id } = request.params;
+    const result = await checkIn(app.pool, id, request.user!.id, field(request.body, 'code'));
+    if (!result) return sendEventNotFound(request, reply);
+    await setFlash(request, { kind: result.admitted ? 'ok' : 'error', text: result.message });
+    return reply.redirect(managePath(id), 303);
+  });
 }
