@@ -81,3 +81,46 @@ test('confirmado vira estornado, pendente vira cancelado e a resposta tardia nã
   assert.equal(availableSeats(await eventRow(id), 0), 0);
   assert.deepEqual(await buy(id), { ok: false, error: 'event_not_available' });
 });
+
+test('ingresso confirmado pelo gateway durante o cancelamento vira estornado (CX09)', async () => {
+  const id = await createEvent(a);
+  await buy(id);
+  const gateway = await t.pool.connect();
+  let cancelling: ReturnType<typeof cancel>;
+  try {
+    await gateway.query('BEGIN');
+    await gateway.query(`UPDATE tickets SET status = 'confirmed' WHERE event_id = $1`, [id]);
+    cancelling = cancel(id);
+    const waiting = `SELECT 1 FROM pg_stat_activity
+      WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE 'UPDATE tickets%'`;
+    const deadline = Date.now() + 5_000;
+    while ((await t.pool.query(waiting)).rowCount === 0) {
+      assert.ok(Date.now() < deadline, 'o cancelamento não chegou a esperar pelo ingresso');
+    }
+    await gateway.query('COMMIT');
+  } finally {
+    gateway.release();
+  }
+  assert.deepEqual(await cancelling, { ok: true });
+  assert.deepEqual(await statusesOf(id), ['refunded']);
+});
+
+test('cancelar em meio a compras e respostas simultâneas não deixa ingresso para trás (CX09)', async () => {
+  for (let round = 0; round < 10; round++) {
+    const id = await createEvent(a, { capacity: '30' });
+    const early = await Promise.all(Array.from({ length: 5 }, () => buy(id)));
+    const [cancelled, ...purchases] = await Promise.all([
+      new Promise((resolve) => setTimeout(resolve, round)).then(() => cancel(id)),
+      ...Array.from({ length: 25 }, () => buy(id)),
+      settleDueCharges(t.pool),
+      settleDueCharges(t.pool),
+    ]);
+    assert.deepEqual(cancelled, { ok: true });
+    await settleDueCharges(t.pool);
+
+    const statuses = await statusesOf(id);
+    const sold = [...early, ...purchases].filter((result) => result?.ok).length;
+    assert.equal(statuses.length, sold);
+    assert.deepEqual(statuses.filter((status) => !['refunded', 'cancelled'].includes(status)), []);
+  }
+});
