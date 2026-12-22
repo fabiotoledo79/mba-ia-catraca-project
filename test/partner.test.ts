@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { config } from '../src/config.ts';
+import { settleDueCharges } from '../src/tickets/gateway.ts';
 import { type Browser, createEvent, createTestApp, eventForm, signIn, type TestApp } from './helpers.ts';
 
 let t: TestApp;
@@ -117,4 +118,19 @@ test('evento fora de venda responde 404 e lotado responde 409 (CA-F04-3, CX06)',
   assert.equal(response.statusCode, 409);
   assert.deepEqual(response.json(), { error: 'sold_out' });
   assert.equal(await ticketCount(id), 1);
+});
+
+test('consulta devolve o ingresso com o status do gateway (CA-F04-1, CA-F04-3)', async () => {
+  const id = await createEvent(a);
+  const { ticketId, code } = (await buy(id)).json();
+  const response = await get(`/tickets/${ticketId}`);
+  assert.equal(response.statusCode, 200);
+  const expected = { ticketId, code, eventId: id, status: 'pending', checkedIn: false };
+  assert.deepEqual(response.json(), expected);
+  await settleDueCharges(t.pool);
+  assert.deepEqual((await get(`/tickets/${ticketId}`)).json(), { ...expected, status: 'confirmed' });
+
+  const missing = await get('/tickets/tkt_nada');
+  assert.equal(missing.statusCode, 404);
+  assert.deepEqual(missing.json(), { error: 'ticket_not_found' });
 });

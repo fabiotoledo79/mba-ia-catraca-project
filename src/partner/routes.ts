@@ -5,7 +5,7 @@ import { config } from '../config.ts';
 import { listOnSaleEvents } from '../events/service.ts';
 import { isValidCardNumber } from '../tickets/gateway.ts';
 import { availableSeats, occupiedByEvent } from '../tickets/seats.ts';
-import { purchaseTicket } from '../tickets/service.ts';
+import { findTicket, purchaseTicket } from '../tickets/service.ts';
 import { toIsoLocal } from '../web/format.ts';
 
 const digest = (text: string) => createHash('sha256').update(text).digest();
@@ -63,6 +63,10 @@ export async function partnerRoutes(app: FastifyInstance): Promise<void> {
     return reply.code(202).send({ ticketId: id, code, status });
   });
 
-  const pending = (_request: FastifyRequest, reply: FastifyReply) => reply.code(501).send({ error: 'not_implemented' });
-  app.get('/tickets/:ticketId', pending);
+  app.get<{ Params: { ticketId: string } }>('/tickets/:ticketId', async (request, reply) => {
+    const ticket = await findTicket(app.pool, request.params.ticketId);
+    if (!ticket) return reply.code(404).send({ error: 'ticket_not_found' });
+    const { id, code, eventId, status, checkedIn } = ticket;
+    return { ticketId: id, code, eventId, status, checkedIn };
+  });
 }
