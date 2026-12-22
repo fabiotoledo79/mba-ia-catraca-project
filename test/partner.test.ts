@@ -6,9 +6,11 @@ import { type Browser, createEvent, createTestApp, eventForm, signIn, type TestA
 
 let t: TestApp;
 let a: Browser;
+let participant: Browser;
 before(async () => {
   t = await createTestApp();
   a = await signIn(t.app, 'a');
+  participant = await signIn(t.app, 'participant');
 });
 after(() => t.close());
 
@@ -153,4 +155,33 @@ test('30 compras simultâneas com lotação 5 dão 5 respostas 202 e 25 resposta
     assert.deepEqual(statuses.sort(), [...Array(5).fill(202), ...Array(25).fill(409)]);
     assert.equal(await ticketCount(id), 5);
   }
+});
+
+test('vitrine e API disputam as mesmas vagas (CX07)', async () => {
+  const soldByApi = await createEvent(a, { capacity: '1' });
+  await buy(soldByApi);
+  assert.match((await participant.get(`/eventos/${soldByApi}`)).body, /Ingressos esgotados/);
+
+  const soldByWeb = await createEvent(a, { capacity: '1' });
+  await participant.post(`/eventos/${soldByWeb}/comprar`, { cardNumber: valid.cardNumber });
+  assert.equal((await buy(soldByWeb)).statusCode, 409);
+  assert.deepEqual(await listed(soldByWeb), { ...(await listed(soldByWeb)), availableSeats: 0 });
+});
+
+test('recusa do gateway libera a vaga vendida pela API (CX07)', async () => {
+  const id = await createEvent(a, { capacity: '1' });
+  const { ticketId } = (await buy(id, { ...valid, cardNumber: '4000000000000002' })).json();
+  await settleDueCharges(t.pool);
+  assert.equal((await get(`/tickets/${ticketId}`)).json().status, 'declined');
+  assert.deepEqual(await listed(id), { ...(await listed(id)), availableSeats: 1 });
+});
+
+test('consulta mostra ingresso comprado na vitrine (CX07)', async () => {
+  const id = await createEvent(a);
+  await participant.post(`/eventos/${id}/comprar`, { cardNumber: valid.cardNumber });
+  await settleDueCharges(t.pool);
+  const { rows } = await t.pool.query('SELECT id, code FROM tickets WHERE event_id = $1', [id]);
+  assert.deepEqual((await get(`/tickets/${rows[0].id}`)).json(), {
+    ticketId: rows[0].id, code: rows[0].code, eventId: id, status: 'confirmed', checkedIn: false,
+  });
 });
