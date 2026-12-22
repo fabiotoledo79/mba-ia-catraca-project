@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { requireRole, setFlash, takeFlash } from '../auth/sessions.ts';
 import { checkIn } from '../checkin/service.ts';
+import { type Dashboard, loadDashboard } from '../dashboard/service.ts';
 import { field, type FormBody } from '../web/form.ts';
 import { formatDate, formatMoney, toLocalInput } from '../web/format.ts';
 import { html, page, sendHtml } from '../web/html.ts';
@@ -92,9 +93,24 @@ function checkInSection(event: CatracaEvent) {
 </section>`;
 }
 
+function dashboardSection(dashboard: Dashboard) {
+  return html`<section>
+<h2>Painel</h2>
+<dl>
+<dt>Confirmados</dt><dd>${dashboard.confirmed}</dd>
+<dt>Pendentes</dt><dd>${dashboard.pending}</dd>
+<dt>Check-ins</dt><dd>${dashboard.checkIns}</dd>
+<dt>Vagas disponíveis</dt><dd>${dashboard.availableSeats}</dd>
+<dt>Receita</dt><dd>${formatMoney(dashboard.revenueCents)}</dd>
+<dt>Estornados</dt><dd>${dashboard.refunded}</dd>
+</dl>
+</section>`;
+}
+
 /** Página de gestão (R04): cada feature acrescenta aqui a sua seção. */
 async function renderManagePage(request: FastifyRequest, reply: FastifyReply, event: CatracaEvent) {
-  const sections = [detailsSection(event), checkInSection(event), editSection(event)];
+  const dashboard = await loadDashboard(request.server.pool, event);
+  const sections = [detailsSection(event), dashboardSection(dashboard), checkInSection(event), editSection(event)];
   return sendHtml(
     reply,
     page({ title: event.name, user: request.user, flash: await takeFlash(request), body: html`${sections}` }),
