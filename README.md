@@ -49,3 +49,20 @@ Chave de parceiro (`$KEY`), no cabeçalho `X-Api-Key`: `catraca-parceiro-dev`
 | F07 Painel | [docs/features/F07-painel](docs/features/F07-painel) |
 
 Cada pasta de feature tem `spec.md`, `plan.md`, `contract.md` e `reports/`, com um arquivo por avaliação.
+
+### PRs da wave paralela (W4)
+
+F04 e F05 foram implementadas ao mesmo tempo por dois agentes, cada um na sua branch em worktree:
+
+- F05 Cancelamento: https://github.com/fabiotoledo79/mba-ia-catraca-project/pull/1
+- F04 API de parceiros: https://github.com/fabiotoledo79/mba-ia-catraca-project/pull/2
+
+## Decisões
+
+**Stack.** Node 24 com TypeScript, Fastify, HTML renderizado no servidor e Postgres 17, tudo em container. O Node executa o TypeScript direto, então não há build. O produto só precisa de formulários e recarga de página, então não há framework de front-end. O Postgres dá as transações e travas de que as regras de vagas dependem.
+
+**R07 sob concorrência.** Cada compra abre uma transação, trava a linha do evento com `SELECT ... FOR UPDATE`, conta os ingressos pendentes e confirmados e só então insere. Compras do mesmo evento formam fila no banco, e cada uma já enxerga a anterior. Editar a lotação, cancelar e fazer check-in usam a mesma trava. As vagas são sempre contadas, sem contador guardado. A prova está nos testes: 10 rodadas de 30 compras simultâneas direto na operação de compra, mais rodadas por HTTP na API, sempre em eventos novos.
+
+**Resposta assíncrona do gateway.** A compra grava, na mesma transação do ingresso, uma cobrança com o resultado definido pelo final do cartão e a hora da resposta, e responde na hora. Um worker no próprio processo busca as respostas vencidas a cada 200 ms e aplica cada uma só se o ingresso ainda estiver pendente. Por isso uma resposta que chega depois do cancelamento não muda nada, e reiniciar o produto não perde resposta. O número do cartão não é guardado. `GATEWAY_DELAY_SCALE` encurta os atrasos apenas nos gates.
+
+**Avaliação isolada.** Cada feature foi avaliada por um subagente novo do Claude Code, de contexto vazio, que não participou da implementação. Ele recebeu só o commit, o contrato e as instruções de relatório, trabalhou em um clone limpo com projeto e porta próprios e exercitou o produto por HTTP. F04 e F05 foram avaliadas na `main`, depois da integração, para que o encontro entre elas também fosse verificado.
