@@ -20,6 +20,8 @@ services:
     init: true
     environment:
       DATABASE_URL: postgres://catraca:catraca@db:5432/catraca
+      # Sem valor aqui: repassa a do ambiente, se houver. O padrão está em src/config.ts.
+      PARTNER_API_KEY:
     ports:
       - "${WEB_PORT:-8380}:3000"
     depends_on:

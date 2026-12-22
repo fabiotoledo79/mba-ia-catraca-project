@@ -5,6 +5,11 @@ export function toLocalInput(date: Date): string {
   return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
 }
 
+/** ISO 8601 com o fuso de Brasília: AAAA-MM-DDTHH:MM:00-03:00. */
+export function toIsoLocal(date: Date): string {
+  return `${toLocalInput(date)}:00-03:00`;
+}
+
 export function formatDate(date: Date): string {
   const [day, time] = toLocalInput(date).split('T');
   return `${day.split('-').reverse().join('/')} às ${time}`;
