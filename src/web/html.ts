@@ -59,6 +59,7 @@ export function page(input: { title: string; user: User | null; flash?: Flash | 
 <nav>
 <a href="/">Eventos</a>
 ${user?.role === 'organizer' && html`<a href="/organizador/eventos">Área do organizador</a>`}
+${user?.role === 'participant' && html`<a href="/meus-ingressos">Meus ingressos</a>`}
 ${
   user
     ? html`<span>${user.name}</span><form method="post" action="/sair"><button>Sair</button></form>`

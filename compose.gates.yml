@@ -18,6 +18,7 @@ services:
     init: true
     environment:
       DATABASE_URL: postgres://catraca:catraca@db:5432/catraca
+      GATEWAY_DELAY_SCALE: 0
     command: ["sh", "-c", "npm run typecheck && npm test"]
     depends_on:
       db:

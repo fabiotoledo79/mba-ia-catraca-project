@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { type Db, withTransaction } from '../db/pool.ts';
 import { newId } from '../ids.ts';
+import { occupiedSeats } from '../tickets/seats.ts';
 import type { EventInput } from './input.ts';
 
 export type EventStatus = 'draft' | 'published' | 'cancelled';
@@ -86,6 +87,10 @@ export function updateEvent(
     const event = await lockOwnedEvent(client, id, organizerId);
     if (!event) return null;
     if (event.status === 'cancelled') return { ok: false, error: 'Evento cancelado não pode ser editado.' };
+    const occupied = await occupiedSeats(client, id);
+    if (input.capacity < occupied) {
+      return { ok: false, error: `A lotação não pode ficar menor que as vagas ocupadas (${occupied}).` };
+    }
     await client.query(
       `UPDATE events SET name = $2, starts_at = $3, venue = $4, capacity = $5, price_cents = $6 WHERE id = $1`,
       [id, input.name, input.startsAt, input.venue, input.capacity, input.priceCents],

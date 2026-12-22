@@ -2,9 +2,9 @@
   "features": [
     { "id": "F01", "name": "Contas, acesso e ambiente", "wave": "W1", "status": "in_evaluation", "latestReport": null },
     { "id": "F02", "name": "Eventos", "wave": "W2", "status": "in_evaluation", "latestReport": null },
-    { "id": "F03", "name": "Compra e pagamento", "wave": "W3", "status": "in_progress", "latestReport": null },
-    { "id": "F04", "name": "API de parceiros", "wave": "W4", "status": "pending", "latestReport": null },
-    { "id": "F05", "name": "Cancelamento", "wave": "W4", "status": "pending", "latestReport": null },
+    { "id": "F03", "name": "Compra e pagamento", "wave": "W3", "status": "in_evaluation", "latestReport": null },
+    { "id": "F04", "name": "API de parceiros", "wave": "W4", "status": "in_progress", "latestReport": null },
+    { "id": "F05", "name": "Cancelamento", "wave": "W4", "status": "in_progress", "latestReport": null },
     { "id": "F06", "name": "Check-in", "wave": "W5", "status": "pending", "latestReport": null },
     { "id": "F07", "name": "Painel", "wave": "W6", "status": "pending", "latestReport": null }
   ]

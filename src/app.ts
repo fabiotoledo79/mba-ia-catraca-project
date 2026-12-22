@@ -6,6 +6,7 @@ import { registerAuthRoutes } from './auth/routes.ts';
 import { registerSessions } from './auth/sessions.ts';
 import { registerOrganizerRoutes } from './events/organizer-routes.ts';
 import { registerShowcaseRoutes } from './events/showcase-routes.ts';
+import { registerTicketRoutes } from './tickets/routes.ts';
 import { html, page, sendHtml } from './web/html.ts';
 
 export async function buildApp(pool: pg.Pool): Promise<FastifyInstance> {
@@ -35,6 +36,7 @@ export async function buildApp(pool: pg.Pool): Promise<FastifyInstance> {
 
   registerAuthRoutes(app);
   registerShowcaseRoutes(app);
+  registerTicketRoutes(app);
   registerOrganizerRoutes(app);
   return app;
 }
