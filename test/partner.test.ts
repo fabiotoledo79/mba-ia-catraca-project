@@ -13,6 +13,17 @@ after(() => t.close());
 
 const headers = { 'x-api-key': config.partnerApiKey };
 const get = (path: string) => t.app.inject({ url: `/api/partner${path}`, headers });
+const valid = { buyerEmail: 'comprador@example.com', cardNumber: '4000000000000001' };
+const buyRaw = (eventId: string, payload?: string, contentType = 'application/json') =>
+  t.app.inject({
+    method: 'POST',
+    url: `/api/partner/events/${eventId}/purchases`,
+    headers: { ...headers, ...(payload !== undefined && { 'content-type': contentType }) },
+    payload,
+  });
+const buy = (eventId: string, body: unknown = valid) => buyRaw(eventId, JSON.stringify(body));
+const ticketCount = async (id: string) =>
+  (await t.pool.query('SELECT count(*)::int AS n FROM tickets WHERE event_id = $1', [id])).rows[0].n;
 const listed = async (id: string) =>
   (await get('/events')).json<{ id: string }[]>().find((event) => event.id === id);
 
@@ -48,4 +59,62 @@ test('listagem traz só eventos publicados, com os campos do contrato, e reflete
 
   await a.post(`/organizador/eventos/${id}/editar`, { ...eventForm, price: '150,00', capacity: '7' });
   assert.deepEqual(await listed(id), { ...expected, priceCents: 15000, availableSeats: 7 });
+});
+
+test('compra responde 202 com o ingresso pendente e ocupa a vaga (CA-F04-1)', async () => {
+  const id = await createEvent(a);
+  const response = await buy(id);
+  assert.equal(response.statusCode, 202);
+  const { ticketId, code, ...rest } = response.json();
+  assert.deepEqual(rest, { status: 'pending' });
+  const { rows } = await t.pool.query('SELECT * FROM tickets WHERE id = $1', [ticketId]);
+  assert.equal(rows[0].code, code);
+  assert.equal(rows[0].channel, 'api');
+  assert.equal(rows[0].participant_id, null);
+  assert.equal(rows[0].buyer_email, valid.buyerEmail);
+  assert.equal(rows[0].price_cents, 10000);
+  assert.deepEqual(await listed(id), { ...(await listed(id)), availableSeats: 1 });
+});
+
+test('corpo inválido responde 422, antes de olhar o evento (CA-F04-3)', async () => {
+  const id = await createEvent(a, { capacity: '1' });
+  const soldOut = await createEvent(a, { capacity: '1' });
+  await buy(soldOut);
+  for (const eventId of [id, soldOut, 'evt_nada']) {
+    for (const response of [
+      await buy(eventId, { ...valid, cardNumber: '123' }),
+      await buy(eventId, { ...valid, cardNumber: 4000000000000001 }),
+      await buy(eventId, { buyerEmail: valid.buyerEmail }),
+      await buy(eventId, { cardNumber: valid.cardNumber }),
+      await buy(eventId, { ...valid, buyerEmail: 'sem-arroba' }),
+      await buy(eventId, { ...valid, buyerEmail: 1 }),
+      await buy(eventId, {}),
+      await buy(eventId, null),
+      await buy(eventId, [valid]),
+      await buyRaw(eventId, '{"buyerEmail":'),
+      await buyRaw(eventId, ''),
+      await buyRaw(eventId),
+      await buyRaw(eventId, JSON.stringify(valid), 'text/plain'),
+      await buyRaw(eventId, new URLSearchParams(valid).toString(), 'application/x-www-form-urlencoded'),
+    ]) {
+      assert.equal(response.statusCode, 422, response.body);
+      assert.deepEqual(response.json(), { error: 'invalid_request' });
+    }
+  }
+  assert.equal(await ticketCount(id), 0);
+});
+
+test('evento fora de venda responde 404 e lotado responde 409 (CA-F04-3, CX06)', async () => {
+  const draft = await createEvent(a, {}, false);
+  for (const eventId of [draft, 'evt_nada']) {
+    const response = await buy(eventId);
+    assert.equal(response.statusCode, 404);
+    assert.deepEqual(response.json(), { error: 'event_not_available' });
+  }
+  const id = await createEvent(a, { capacity: '1' });
+  await buy(id);
+  const response = await buy(id);
+  assert.equal(response.statusCode, 409);
+  assert.deepEqual(response.json(), { error: 'sold_out' });
+  assert.equal(await ticketCount(id), 1);
 });

@@ -13,8 +13,6 @@ import { html, page, sendHtml } from './web/html.ts';
 export async function buildApp(pool: pg.Pool): Promise<FastifyInstance> {
   const app = Fastify({ routerOptions: { maxParamLength: 500 } });
   app.decorate('pool', pool);
-  // Antes do que é do site: a API não herda sessão, formulários nem páginas de erro em HTML.
-  await app.register(partnerRoutes, { prefix: '/api/partner' });
   await app.register(cookie);
   await app.register(formbody);
   registerSessions(app);
@@ -41,5 +39,6 @@ export async function buildApp(pool: pg.Pool): Promise<FastifyInstance> {
   registerShowcaseRoutes(app);
   registerTicketRoutes(app);
   registerOrganizerRoutes(app);
+  await app.register(partnerRoutes, { prefix: '/api/partner' });
   return app;
 }

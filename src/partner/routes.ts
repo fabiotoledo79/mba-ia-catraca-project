@@ -1,12 +1,16 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { isValidEmail } from '../auth/accounts.ts';
 import { config } from '../config.ts';
 import { listOnSaleEvents } from '../events/service.ts';
+import { isValidCardNumber } from '../tickets/gateway.ts';
 import { availableSeats, occupiedByEvent } from '../tickets/seats.ts';
+import { purchaseTicket } from '../tickets/service.ts';
 import { toIsoLocal } from '../web/format.ts';
 
 const digest = (text: string) => createHash('sha256').update(text).digest();
 const expectedKey = digest(config.partnerApiKey);
+const purchaseErrorStatus = { event_not_available: 404, sold_out: 409 };
 
 async function requireKey(request: FastifyRequest, reply: FastifyReply) {
   const key = request.headers['x-api-key'];
@@ -20,6 +24,16 @@ export async function partnerRoutes(app: FastifyInstance): Promise<void> {
   // Em onRequest, antes da leitura do corpo: 401 vem antes de 422.
   app.addHook('onRequest', requireKey);
 
+  // Formulário do site não é corpo válido aqui: só JSON.
+  app.removeContentTypeParser('application/x-www-form-urlencoded');
+
+  // O que o Fastify recusa antes da rota (JSON malformado, tipo de conteúdo errado) também é corpo inválido.
+  app.setErrorHandler((error: Error & { statusCode?: number }, _request, reply) => {
+    if ((error.statusCode ?? 500) < 500) return reply.code(422).send({ error: 'invalid_request' });
+    console.error(error);
+    return reply.code(500).send({ error: 'internal_error' });
+  });
+
   app.get('/events', async () => {
     const events = await listOnSaleEvents(app.pool);
     const occupied = await occupiedByEvent(app.pool, events.map((event) => event.id));
@@ -32,7 +46,23 @@ export async function partnerRoutes(app: FastifyInstance): Promise<void> {
     }));
   });
 
+  app.post<{ Params: { eventId: string }; Body: unknown }>('/events/:eventId/purchases', async (request, reply) => {
+    const { buyerEmail, cardNumber } = (request.body ?? {}) as Record<string, unknown>;
+    if (!isValidEmail(buyerEmail) || !isValidCardNumber(cardNumber)) {
+      return reply.code(422).send({ error: 'invalid_request' });
+    }
+    const result = await purchaseTicket(app.pool, {
+      eventId: request.params.eventId,
+      buyerEmail,
+      participantId: null,
+      channel: 'api',
+      cardNumber,
+    });
+    if (!result.ok) return reply.code(purchaseErrorStatus[result.error]).send({ error: result.error });
+    const { id, code, status } = result.ticket;
+    return reply.code(202).send({ ticketId: id, code, status });
+  });
+
   const pending = (_request: FastifyRequest, reply: FastifyReply) => reply.code(501).send({ error: 'not_implemented' });
-  app.post('/events/:eventId/purchases', pending);
   app.get('/tickets/:ticketId', pending);
 }
