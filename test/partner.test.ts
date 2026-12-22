@@ -134,3 +134,23 @@ test('consulta devolve o ingresso com o status do gateway (CA-F04-1, CA-F04-3)',
   assert.equal(missing.statusCode, 404);
   assert.deepEqual(missing.json(), { error: 'ticket_not_found' });
 });
+
+test('30 compras simultâneas com lotação 5 dão 5 respostas 202 e 25 respostas 409, em rodadas repetidas (CA-F04-4)', async () => {
+  const address = await t.app.listen({ host: '127.0.0.1', port: 0 });
+  for (let round = 0; round < 5; round++) {
+    const id = await createEvent(a, { capacity: '5' });
+    const statuses = await Promise.all(
+      Array.from({ length: 30 }, async () => {
+        const response = await fetch(`${address}/api/partner/events/${id}/purchases`, {
+          method: 'POST',
+          headers: { ...headers, 'content-type': 'application/json' },
+          body: JSON.stringify(valid),
+        });
+        await response.arrayBuffer();
+        return response.status;
+      }),
+    );
+    assert.deepEqual(statuses.sort(), [...Array(5).fill(202), ...Array(25).fill(409)]);
+    assert.equal(await ticketCount(id), 5);
+  }
+});
