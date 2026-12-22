@@ -5,7 +5,7 @@ import { publishEvent, updateEvent } from '../src/events/service.ts';
 import { settleDueCharges } from '../src/tickets/gateway.ts';
 import { availableSeats } from '../src/tickets/seats.ts';
 import { purchaseTicket } from '../src/tickets/service.ts';
-import { type Browser, createEvent, createTestApp, signIn, type TestApp } from './helpers.ts';
+import { Browser, createEvent, createTestApp, eventForm, signIn, type TestApp } from './helpers.ts';
 
 let t: TestApp;
 let a: Browser;
@@ -123,4 +123,33 @@ test('cancelar em meio a compras e respostas simultâneas não deixa ingresso pa
     assert.equal(statuses.length, sold);
     assert.deepEqual(statuses.filter((status) => !['refunded', 'cancelled'].includes(status)), []);
   }
+});
+
+test('o dono cancela pela página de gestão, que fica sem edição nem publicação (CA-F05-1, CA-F05-2, CX08)', async () => {
+  const id = await createEvent(a, { name: 'Samba da Laje' }, false);
+  const path = `/organizador/eventos/${id}`;
+  assert.ok(!(await a.get(path)).body.includes(`${path}/cancelar`));
+  assert.match((await a.post(`${path}/cancelar`)).body, /flash error[\s\S]*<dd>rascunho</);
+  assert.ok((await a.post(`${path}/publicar`)).body.includes(`action="${path}/cancelar"`));
+
+  const cancelled = await a.post(`${path}/cancelar`);
+  assert.equal(cancelled.url, path);
+  assert.match(cancelled.body, /Evento cancelado\.<[\s\S]*<dd>cancelado</);
+  for (const action of ['editar', 'publicar', 'cancelar']) {
+    assert.ok(!cancelled.body.includes(`${path}/${action}`), action);
+    const denied = await a.post(`${path}/${action}`, { ...eventForm, name: 'Outro nome' });
+    assert.match(denied.body, /flash error/);
+    assert.match(denied.body, /<h1>Samba da Laje<[\s\S]*<dd>cancelado</);
+  }
+});
+
+test('evento cancelado sai da vitrine e recusa compra (CX08)', async () => {
+  const id = await createEvent(a);
+  await a.post(`/organizador/eventos/${id}/cancelar`);
+  const visitor = new Browser(t.app);
+  assert.ok(!(await visitor.get('/')).body.includes(id));
+  assert.equal((await visitor.get(`/eventos/${id}`)).statusCode, 404);
+  const participant = await signIn(t.app, 'participant');
+  assert.match((await participant.post(`/eventos/${id}/comprar`, { cardNumber: approved })).body, /não aceita compras/);
+  assert.deepEqual(await statusesOf(id), []);
 });
